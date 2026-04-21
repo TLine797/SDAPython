@@ -12,21 +12,46 @@ APP_TITLE = "Steam Guard Linux GUI"
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "config.json")
+MAFOLDER = os.path.join(SCRIPT_DIR, "maFiles")
+
+
+def ensure_environment():
+    if not os.path.exists(MAFOLDER):
+        os.makedirs(MAFOLDER)
+
+    if not os.path.exists(CONFIG_PATH):
+        with open(CONFIG_PATH, "w") as f:
+            json.dump({"mafiles_path": ""}, f, indent=4)
 
 
 def load_config():
-    if os.path.exists(CONFIG_PATH):
-        try:
-            with open(CONFIG_PATH, "r") as f:
-                return json.load(f)
-        except:
-            return {}
-    return {}
+    try:
+        with open(CONFIG_PATH, "r") as f:
+            return json.load(f)
+    except:
+        return {"mafiles_path": ""}
 
 
 def save_config(cfg):
     with open(CONFIG_PATH, "w") as f:
         json.dump(cfg, f, indent=4)
+
+
+def show_tutorial(root):
+    win = tk.Toplevel(root)
+    win.title("Welcome")
+    win.geometry("500x300")
+
+    text = (
+        "Steam Guard Linux GUI\n\n"
+        "1. Put .maFile files in the 'maFiles' folder next to this app\n"
+        "2. Or click 'Change Folder' to select another location\n"
+        "3. Select an account to view codes\n\n"
+        "Codes refresh every 30 seconds"
+    )
+
+    tk.Label(win, text=text, justify="left", padx=20, pady=20).pack()
+    tk.Button(win, text="Got it", command=win.destroy).pack(pady=10)
 
 
 def generate_code(shared_secret):
@@ -59,19 +84,23 @@ class SteamGUI:
         self.root.title(APP_TITLE)
         self.root.geometry("650x450")
 
+        ensure_environment()
         self.cfg = load_config()
         self.accounts = []
 
         left = ttk.Frame(root)
         left.pack(side="left", fill="y", padx=10, pady=10)
 
-        ttk.Label(left, text="Accounts", font=("Arial", 12)).pack()
+        ttk.Label(left, text="Accounts", font=("Arial", 12)).pack(pady=(0, 5))
 
         self.listbox = tk.Listbox(left, width=30, height=20)
         self.listbox.pack(fill="y", expand=True)
         self.listbox.bind("<<ListboxSelect>>", lambda e: self.update_code())
 
-        ttk.Button(left, text="Change Folder", command=self.choose_folder).pack(pady=5)
+        btn_frame = ttk.Frame(left)
+        btn_frame.pack(pady=10)
+
+        ttk.Button(btn_frame, text="Change Folder", command=self.choose_folder).pack()
 
         right = ttk.Frame(root)
         right.pack(side="right", fill="both", expand=True, padx=10, pady=10)
@@ -89,25 +118,18 @@ class SteamGUI:
 
         folder = self.cfg.get("mafiles_path")
 
-        if folder and os.path.exists(folder):
-            self.load_accounts(folder)
-        else:
-            self.ask_for_folder()
-
-        self.tick()
-
-    def ask_for_folder(self):
-        messagebox.showinfo("Setup", "Select your .maFile folder")
-
-        folder = filedialog.askdirectory()
         if not folder:
-            self.root.destroy()
-            return
+            show_tutorial(self.root)
+            folder = MAFOLDER
+            self.cfg["mafiles_path"] = folder
+            save_config(self.cfg)
 
-        self.cfg["mafiles_path"] = folder
-        save_config(self.cfg)
+        if not os.path.exists(folder):
+            os.makedirs(folder)
 
         self.load_accounts(folder)
+
+        self.tick()
 
     def choose_folder(self):
         folder = filedialog.askdirectory()
@@ -116,7 +138,6 @@ class SteamGUI:
 
         self.cfg["mafiles_path"] = folder
         save_config(self.cfg)
-
         self.load_accounts(folder)
 
     def load_accounts(self, folder):
@@ -161,7 +182,6 @@ class SteamGUI:
 
     def tick(self):
         remaining = seconds_left()
-
         self.timer_label.config(text=f"{remaining}s remaining")
 
         if remaining == 30 or remaining == 0:
